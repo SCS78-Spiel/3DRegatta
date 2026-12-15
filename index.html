@@ -463,14 +463,19 @@ const SIM = (() => {
     if (def.finish && Math.hypot(def.finish.bx - def.finish.ax, def.finish.bz - def.finish.az) < 20) return 'Ziellinie ist zu kurz';
     return null;
   }
-  function buildCourse(type, laps, s, def) {
+  // lineLen (optional, in m): Länge der Startlinie = Bootslänge × Teilnehmerzahl
+  // Mindestlänge der Startlinie, damit Startschiff und Boote noch Platz haben
+  // (Foiler brauchen bei 30+ kn mehr Raum: mindestens 8 Bootslängen)
+  const LINE_MIN = (C) => Math.max(40, C.foil && !C.foil.partial ? 8 * C.L : 0);
+  function buildCourse(type, laps, s, def, lineLen) {
+    const hl = (std) => (lineLen > 0 ? lineLen / 2 / s : std); // halbe Linienlänge in Kurseinheiten
     if (type === 'custom' && validateDef(def)) type = 'ud';
     const P = (x, z) => ({ x: x * s, z: z * s });
     const marks = [];
     const mk = (id, x, z, kind, name) => { const m = { id, ...P(x, z), r: kind === 'small' ? 0.8 : 1.15, kind, name }; marks.push(m); return m; };
     let start, finish, route = [], bounds = null, match = false;
     const stdStart = () => {
-      const pin = mk('PIN', -95, 0, 'small', 'Pin'), cb = mk('CB', 95, 0, 'cb', 'Startschiff');
+      const h = hl(95), pin = mk('PIN', -h, 0, 'small', 'Pin'), cb = mk('CB', h, 0, 'cb', 'Startschiff');
       return { a: pin, b: cb, n: { x: 0, z: -1 } };
     };
     if (type === 'tri') {
@@ -486,7 +491,7 @@ const SIM = (() => {
       const FA = mk('FA', -230, 115, 'fin', 'Ziel'), FB = mk('FB', -230, 205, 'fin', 'Ziel');
       finish = { a: FA, b: FB, name: 'Ziel (Raum)' };
     } else if (type === 'sailgp') {
-      const SA = mk('SA', -160, -275, 'small', 'Start'), SB = mk('SB', -160, -360, 'cb', 'Startschiff');
+      const h = hl(42.5), SA = mk('SA', -160, -317.5 + h, 'small', 'Start'), SB = mk('SB', -160, -317.5 - h, 'cb', 'Startschiff');
       start = { a: SA, b: SB, n: { x: 1, z: 0 } };
       const M1 = mk('M1', -60, -300, 'wind', 'Tonne 1');
       const L1 = mk('LGs', -38, 140, 'lee', 'Leetor'), L2 = mk('LGp', 38, 140, 'lee', 'Leetor');
@@ -497,7 +502,7 @@ const SIM = (() => {
       finish = { a: FA, b: FB, name: 'Ziel (Raum)' };
     } else if (type === 'ac') {
       // America's Cup: Start, Luv- und Leetore, Zieleinlauf vor dem Wind; seitliche Bahnbegrenzung
-      const pin = mk('PIN', -80, 0, 'small', 'Pin'), cb = mk('CB', 80, 0, 'cb', 'Startschiff');
+      const h = hl(80), pin = mk('PIN', -h, 0, 'small', 'Pin'), cb = mk('CB', h, 0, 'cb', 'Startschiff');
       start = { a: pin, b: cb, n: { x: 0, z: -1 } };
       const W1 = mk('WGs', -42, -430, 'wind', 'Luvtor'), W2 = mk('WGp', 42, -430, 'wind', 'Luvtor');
       const L1 = mk('LGs', -42, 150, 'lee', 'Leetor'), L2 = mk('LGp', 42, 150, 'lee', 'Leetor');
@@ -630,7 +635,8 @@ const SIM = (() => {
       this.s = C.course;
       this.k = clamp(C.L / 5, 0.5, 3.2);
       this.half = C.L * 0.45;
-      this.course = buildCourse(opts.course || 'ud', clamp(opts.laps || 1, 1, 5), this.s, opts.def);
+      this.lineLen = Math.max(LINE_MIN(C), C.L * (opts.fleet || []).length);
+      this.course = buildCourse(opts.course || 'ud', clamp(opts.laps || 1, 1, 5), this.s, opts.def, this.lineLen);
       this.rng = mulberry32(opts.seed || 1);
       this.rngW = mulberry32(((opts.seed || 1) ^ 0x9e3779b9) >>> 0); // eigener Zufall für Böen -> bei allen Spielern gleich
       const r = this.rng, s = this.s, st = this.course.start;
@@ -661,7 +667,7 @@ const SIM = (() => {
     makeAI(b, sk) {
       const r = this.rng, s = this.s, st = this.course.start;
       b.sk = sk;
-      const along = (r() * 1.6 - 0.8) * (st.len / 2 - 25 * this.k), back = (32 + r() * 22) * s;
+      const along = (r() * 1.6 - 0.8) * Math.max(st.len / 2 - 25 * this.k, this.cls.L * 4), back = (32 + r() * 22) * s;
       b.hold = { x: st.cx + st.ux * along - st.n.x * back, z: st.cz + st.uz * along - st.n.z * back };
       b.startBias = sk.startBias[0] + r() * (sk.startBias[1] - sk.startBias[0]);
       b.pinch = sk.pinch * (r() * 1.4 - 0.2);
@@ -845,6 +851,9 @@ const SIM = (() => {
         const px = F.cx + F.ux * u, pz = F.cz + F.uz * u;
         const side = (b.x - px) * F.n.x + (b.z - pz) * F.n.z;
         if (side > 0) return { x: px - F.n.x * 16 * k, z: pz - F.n.z * 16 * k };
+        // seitlich neben einer kurzen Ziellinie: erst davor in Position fahren
+        const off = Math.abs((b.x - F.cx) * F.ux + (b.z - F.cz) * F.uz - u);
+        if (off > F.len * 0.08 && side > -off) return { x: px - F.n.x * (off + 6 * k), z: pz - F.n.z * (off + 6 * k) };
         return { x: px + F.n.x * 18 * k, z: pz + F.n.z * 18 * k };
       }
       const st = R[b.leg - 1];
@@ -937,9 +946,12 @@ const SIM = (() => {
           if (!b.atHold && d > 14 * this.s) desired = this.steerTo(b, hp.x, hp.z, w);
           else { b.atHold = true; desired = w.dir - 58 * DEG; sheetOverride = 1; }
         } else if (t >= 0 && side > 0) {
-          desired = this.steerTo(b, lp.x - st.n.x * 12 * k, lp.z - st.n.z * 12 * k, w);
+          desired = this.steerTo(b, lp.x - st.n.x * 12 * k, lp.z - st.n.z * 12 * k, w, st.n.z < -0.5 ? Math.max(st.len * 0.3, 4) + Math.abs(side) * 0.9 : undefined);
         } else {
-          desired = this.steerTo(b, lp.x + st.n.x * 12 * k, lp.z + st.n.z * 12 * k, w);
+          // seitlich außerhalb der Linie: erst unterhalb der Linie in Position fahren, dann durch die Linie
+          const off = Math.abs(along - ua);
+          if (off > st.len * 0.08 && side > -off) desired = this.steerTo(b, lp.x - st.n.x * (off + 6 * k), lp.z - st.n.z * (off + 6 * k), w, st.n.z < -0.5 ? Math.max(st.len * 0.3, 4) + off : undefined);
+          else desired = this.steerTo(b, lp.x + st.n.x * 12 * k, lp.z + st.n.z * 12 * k, w, st.n.z < -0.5 ? Math.max(st.len * 0.3, 4) + Math.abs(side) * 0.9 : undefined);
           if (st.n.z < -0.5 && b.mode === 'up') desired = w.dir - b.wantTack * (b.optUp + 4) * DEG;
           const early = Math.max(9 * k, vLine * 3.2);
           if (t < -0.3 && -side < early) sheetOverride = clamp(1 - (-side / early), 0.6, 1);
@@ -4007,7 +4019,7 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
       this.cur = {
         v: 1,
         meta: {
-          date: new Date().toISOString(), cls: world.clsKey, course: world.course.type, def: world.opts.def || null, laps: world.course.laps, seed: world.opts.seed, s: world.s,
+          date: new Date().toISOString(), cls: world.clsKey, course: world.course.type, def: world.opts.def || null, laps: world.course.laps, seed: world.opts.seed, s: world.s, line: world.lineLen,
           difficulty: world.opts.difficulty,
           boats: world.boats.map((b) => ({ name: b.name, sailNo: b.sailNo, color: b.color, human: !!(b.human || b.isPlayer), me: !!b.isPlayer })),
         },
@@ -4121,7 +4133,7 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
     return o;
   }
   function analyse(rec) {
-    const C = SIM.buildCourse(rec.meta.course, rec.meta.laps, rec.meta.s, rec.meta.def);
+    const C = SIM.buildCourse(rec.meta.course, rec.meta.laps, rec.meta.s, rec.meta.def, rec.meta.line);
     const F = rec.frames, nb = rec.meta.boats.length;
     const stats = rec.meta.boats.map((m, i) => ({ i, name: m.name, color: m.color, human: m.human, me: m.me, track: [], dist: 0, vsum: 0, vn: 0, vmax: 0, tacks: 0, gybes: 0, pens: 0, caps: 0, fly: 0, flyN: 0, start: null, finish: null, splits: [] }));
     for (let fi = 0; fi < F.length; fi++) {
