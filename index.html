@@ -463,7 +463,7 @@ const SIM = (() => {
     if (def.finish && Math.hypot(def.finish.bx - def.finish.ax, def.finish.bz - def.finish.az) < 20) return 'Ziellinie ist zu kurz';
     return null;
   }
-  // lineLen (optional, in m): Länge der Startlinie = Bootslänge × Teilnehmerzahl
+  // lineLen (optional, in m): Länge der Startlinie = 2,5 × Bootslänge × Teilnehmerzahl
   // Mindestlänge der Startlinie, damit Startschiff und Boote noch Platz haben
   // (Foiler brauchen bei 30+ kn mehr Raum: mindestens 8 Bootslängen)
   const LINE_MIN = (C) => Math.max(40, C.foil && !C.foil.partial ? 8 * C.L : 0);
@@ -635,7 +635,7 @@ const SIM = (() => {
       this.s = C.course;
       this.k = clamp(C.L / 5, 0.5, 3.2);
       this.half = C.L * 0.45;
-      this.lineLen = Math.max(LINE_MIN(C), C.L * (opts.fleet || []).length);
+      this.lineLen = Math.max(LINE_MIN(C), 2.5 * C.L * (opts.fleet || []).length);
       this.course = buildCourse(opts.course || 'ud', clamp(opts.laps || 1, 1, 5), this.s, opts.def, this.lineLen);
       this.rng = mulberry32(opts.seed || 1);
       this.rngW = mulberry32(((opts.seed || 1) ^ 0x9e3779b9) >>> 0); // eigener Zufall für Böen -> bei allen Spielern gleich
