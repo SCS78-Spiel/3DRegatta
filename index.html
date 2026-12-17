@@ -83,6 +83,19 @@ body.touch #keys{display:none}
 .card .sub{opacity:.75;margin:8px 0 18px;font-size:14.5px;line-height:1.5}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;margin:10px 0;flex-wrap:wrap}
 .opt label{font-size:14px;font-weight:600;opacity:.9}
+#flags{position:absolute;top:96px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;z-index:6}
+#flags .fwrap{display:flex;gap:8px;padding:6px 8px;background:rgba(10,25,45,.55);backdrop-filter:blur(6px);border-radius:10px}
+#flags .fnext{font-size:11px;font-weight:700;opacity:.85;text-shadow:0 1px 4px rgba(0,0,0,.6);font-variant-numeric:tabular-nums}
+.fl{width:42px;height:28px;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.5);position:relative;animation:flagwave 1.6s ease-in-out infinite;transform-origin:left center}
+.fl::before{content:'';position:absolute;left:-4px;top:-6px;bottom:-14px;width:2px;background:#ddd;border-radius:1px}
+.fcls{background:#f4f4f0;display:flex;align-items:center;justify-content:center}
+.fcls span{color:#0b3d91;font-size:9px;font-weight:900;letter-spacing:-.2px;text-transform:uppercase;max-width:40px;overflow:hidden;white-space:nowrap}
+.fP{background:#1a4fb5;}.fP::after{content:'';position:absolute;left:30%;top:28%;width:40%;height:44%;background:#fff}
+.fU{background:conic-gradient(#d22 0 25%,#fff 0 50%,#d22 0 75%,#fff 0)}
+.fB{background:#111}
+@keyframes flagwave{0%,100%{transform:skewY(0deg) scaleX(1)}50%{transform:skewY(-3deg) scaleX(.96)}}
+body.seq1 #optpflag{display:none}
+@media (max-width:700px){#flags{top:78px}.fl{width:34px;height:23px}}
 .seg{display:flex;flex-wrap:wrap;background:rgba(255,255,255,.08);border-radius:11px;padding:3px}
 .seg button{border:0;background:transparent;color:#fff;font-family:inherit;font-weight:600;font-size:13px;padding:8px 12px;border-radius:9px;cursor:pointer;opacity:.7}
 .seg button.sel{background:#fff;color:#0b1e33;opacity:1}
@@ -222,6 +235,7 @@ body.replaying #specend{display:none}
     <div class="row"><span>Krängung</span><b id="heel">–</b></div>
   </div>
   <div id="tc"><div id="clock">−1:00</div><div id="status">Startphase</div></div>
+  <div id="flags" class="hidden"><div class="fwrap"></div><div class="fnext"></div></div>
   <div id="tr">
     <div id="rank" class="panel"><b>1</b>/6</div>
     <canvas id="map"></canvas>
@@ -287,6 +301,8 @@ body.replaying #specend{display:none}
     </div>
     <div class="opt"><label>Kurs</label><div class="seg" data-key="course"><button data-v="ud">Up&amp;Down</button><button data-v="tri">Dreieck</button><button data-v="inner">Innerloop</button><button data-v="sailgp">SailGP</button><button data-v="ac">Am. Cup</button><button data-v="custom">Eigener</button></div></div>
     <div class="menurow" style="margin-top:2px"><button class="mini" id="bced">✎ Kurs bauen</button><span class="hint" id="customname" style="margin:0"></span></div>
+    <div class="opt"><label>Startverfahren</label><div class="seg" data-key="seq"><button data-v="1">1 Min</button><button data-v="3">3 Min</button><button data-v="5">5 Min</button></div></div>
+    <div class="opt" id="optpflag"><label>Vorbereitungsflagge</label><div class="seg" data-key="pflag"><button data-v="P">P</button><button data-v="U">U</button><button data-v="B">Schwarz</button></div></div>
     <div class="opt"><label>Runden</label><div class="seg" data-key="laps"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
     <div class="opt"><label>KI-Gegner</label><div class="seg" data-key="difficulty"><button data-v="easy">Leicht</button><button data-v="medium">Mittel</button><button data-v="pro">Profi</button></div></div>
     <div class="opt"><label>Segeltrimm</label><div class="seg" data-key="trim"><button data-v="manual">Manuell</button><button data-v="auto">Automatisch</button></div></div>
@@ -641,7 +657,10 @@ const SIM = (() => {
       this.rng = mulberry32(opts.seed || 1);
       this.rngW = mulberry32(((opts.seed || 1) ^ 0x9e3779b9) >>> 0); // eigener Zufall für Böen -> bei allen Spielern gleich
       const r = this.rng, s = this.s, st = this.course.start;
-      this.t = -60; this.ph = [r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3];
+      // Startverfahren: 1 Minute (kurz) oder 3/5 Minuten mit Flaggen wie bei echten Regatten (RRS 26)
+      this.seq = [3, 5].includes(+opts.seq) ? +opts.seq : 1;
+      this.pflag = ['P', 'U', 'B'].includes(opts.pflag) ? opts.pflag : 'P';
+      this.t = -60 * this.seq; this.ph = [r() * 6.3, r() * 6.3, r() * 6.3, r() * 6.3];
       this.puffs = [];
       // Bereich der Bahn (für Böen)
       const xs = this.course.marks.map((m) => m.x), zs = this.course.marks.map((m) => m.z);
@@ -731,6 +750,22 @@ const SIM = (() => {
         if (p.age > p.life) this.puffs[i] = this.newPuff(false);
       }
       for (const s of [-30, -10, -5, -4, -3, -2, -1]) if (prevT < s && t >= s) this.events.push({ type: 'signal', s });
+      if (this.seq > 1) {
+        const T = this.seq * 60;
+        for (const [at, what] of [[-T, 'warn'], [-T + 60, 'prep'], [-60, 'one']]) if (prevT < at && t >= at) this.events.push({ type: 'flag', what });
+      }
+      // Flagge U / Schwarz: wer in der letzten Minute im Dreieck Linie–erste Tonne ist, ist disqualifiziert
+      if (this.seq > 1 && this.pflag !== 'P' && t >= -60 && t < 0) {
+        const st = this.course.start;
+        for (const b of this.boats) {
+          if (b.remote || b.done || b.leg !== 0) continue;
+          const side = this.startSide(b.x, b.z);
+          if (side > 0 && Math.abs(this.startAlong(b.x, b.z)) < st.len / 2 + side * 0.4) {
+            b.dsq = this.pflag === 'U' ? 'UFD' : 'BFD'; b.done = true; b.finishT = null;
+            this.events.push({ type: 'dsq', boat: b, code: b.dsq });
+          }
+        }
+      }
       if (prevT < 0 && t >= 0) {
         this.events.push({ type: 'gun' });
         const st = this.course.start;
@@ -932,7 +967,7 @@ const SIM = (() => {
         }
         b.penAcc = 0;
       } else { b.spinning = false; b.penSince = null; }
-      if (b.leg === 0) {
+      if (b.leg === 0 && !b.done) {
         const side = this.startSide(b.x, b.z), along = this.startAlong(b.x, b.z);
         const ua = clamp(along, -st.len * 0.35, st.len * 0.35);
         const lp = { x: st.cx + st.ux * ua, z: st.cz + st.uz * ua };
@@ -940,7 +975,7 @@ const SIM = (() => {
         const vLine = Math.max(1, polar(12, ref, C) * Math.cos((st.n.z < -0.5 ? opt.up : 0) * DEG) * KN * SPEED_SCALE);
         if (b.ocs) desired = this.steerTo(b, lp.x - st.n.x * 22 * this.s, lp.z - st.n.z * 22 * this.s, w);
         else if (t < 0 && !b.launched) {
-          const tl = -(Math.max(-side, 0) / (vLine * 0.85) + C.tauUp * 1.5 + b.startBias + (C.foil && !C.foil.partial ? 3 : 0));
+          const tl = -(Math.max(-side, 0) / (vLine * 0.85) + C.tauUp * 1.5 + b.startBias + (C.foil && !C.foil.partial ? 3 : 0)) + (this.seq > 1 && this.pflag !== 'P' ? 2 : 0);
           if (t >= tl) b.launched = true;
           const hp = b.hold, d = Math.hypot(b.x - hp.x, b.z - hp.z);
           if (d > 45 * this.s) b.atHold = false;
@@ -1301,7 +1336,14 @@ const SIM = (() => {
       const m = this.nextMark(b);
       return b.leg * 1e5 - Math.hypot(b.x - m.x, b.z - m.z);
     }
-    ranking() { return this.boats.slice().sort((a, c) => this.progress(c) - this.progress(a)); }
+    // Disqualifizierte (UFD/BFD; bei Remote-Booten: fertig ohne Zielzeit) ans Ende
+    isDsq(b) { return !!b.dsq || (b.done && b.finishT == null); }
+    ranking() { return this.boats.slice().sort((a, c) => (this.isDsq(a) - this.isDsq(c)) || this.progress(c) - this.progress(a)); }
+    flagState() {
+      const t = this.t, T = this.seq * 60;
+      if (this.seq === 1 || t >= 0) return null;
+      return { cls: t >= -T, prep: t >= -T + 60 && t < -60 ? this.pflag : null, next: t < -T + 60 ? -T + 60 : t < -60 ? -60 : 0 };
+    }
   }
 
   // Vorlage aus eingebautem Kurs (für den Editor)
@@ -3269,7 +3311,7 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
 
   // ---------- Spielzustand ----------
   let world = null, views = [], state = 'menu', paused = false;
-  let settings = { difficulty: 'medium', trim: 'manual', help: true, cls: '470', course: 'ud', laps: '1', gfx: 'high' };
+  let settings = { difficulty: 'medium', trim: 'manual', help: true, cls: '470', course: 'ud', laps: '1', gfx: 'high', seq: '1', pflag: 'P' };
   try { const s = JSON.parse(localStorage.getItem('regatta3d') || 'null'); if (s) settings = { ...settings, ...s }; } catch (e) {}
   const input = { left: false, right: false, fine: false, sheet: 0.55 };
   const keys = {};
@@ -3295,12 +3337,12 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
     const courseType = cfg ? cfg.course : settings.course;
     const def = cfg ? cfg.def : settings.course === 'custom' ? settings.customDef : null;
     if (courseType === 'custom' && SIM.validateDef(def)) toast('Eigener Kurs unvollständig – Up & Down wird gesegelt', 3, 'bad');
-    world = new World({ seed: cfg ? cfg.seed : (Math.random() * 1e9) | 0, difficulty: cfg ? cfg.difficulty : settings.difficulty, fleet, autoTrim: settings.trim === 'auto', cls, course: courseType, laps: cfg ? +cfg.laps : +settings.laps, def });
+    world = new World({ seed: cfg ? cfg.seed : (Math.random() * 1e9) | 0, difficulty: cfg ? cfg.difficulty : settings.difficulty, fleet, autoTrim: settings.trim === 'auto', cls, course: courseType, laps: cfg ? +cfg.laps : +settings.laps, def, seq: cfg ? cfg.seq || 1 : +settings.seq, pflag: cfg ? cfg.pflag || 'P' : settings.pflag });
     world.clsKey = cls;
     if (cfg) {
       world.mp = mp;
       world.boats.forEach((b, i) => { if (i !== mp.mySlot && (b.human || mp.role === 'guest')) b.remote = true; });
-      if (cfg.t != null) world.t = cfg.t;
+      if (cfg.t != null && !cfg.seq) world.t = cfg.t;
     }
     buildMarks(world.course);
     views = world.boats.map((b) => new BoatView(b, cls));
@@ -3320,7 +3362,13 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
     $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pausedlg').classList.add('hidden');
     $('hud').classList.remove('hidden');
     Sound.init(); Sound.resume(); Sound.horn(1.4);
-    toast('Startphase: 1 Minute bis zum Start', 3.5);
+    if (world.seq > 1) {
+      Sound.horn(0.9);
+      const PF = { P: 'Flagge P', U: 'Flagge U (Bereich Linie–Tonne 1 in der letzten Minute: UFD)', B: 'Schwarze Flagge (Bereich Linie–Tonne 1 in der letzten Minute: BFD)' };
+      toast(`Ankündigungssignal: Klassenflagge oben – ${world.seq} Minuten bis zum Start`, 4);
+      flagNote = PF[world.pflag];
+    } else toast('Startphase: 1 Minute bis zum Start', 3.5);
+    flagUI.last = '';
     finishedShown = false;
     Rec.start();
   }
@@ -3414,10 +3462,12 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
       settings[key] = b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : b.dataset.v; save(); set();
       if (key === 'cls' && state === 'menu') resetMenuScene();
       if (key === 'gfx') setGfx(settings.gfx);
+      if (key === 'seq') document.body.classList.toggle('seq1', settings.seq === '1');
       if (key === 'course') { if (settings.course === 'custom' && !settings.customDef) openEditor(); updateCustomLabel(); }
     }));
     set();
   });
+  document.body.classList.toggle('seq1', String(settings.seq) === '1');
   $('go').onclick = () => startRace();
   function resetMenuScene() { for (const v of views) v.dispose(); views = []; world = null; spray.clear(); }
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'race' && !paused) togglePause(); });
@@ -3438,7 +3488,15 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
           if (e.s === -30) { Sound.horn(0.5); toast('Noch 30 Sekunden', 1.8); }
           else { Sound.beep(); if (e.s === -10) toast('10 Sekunden!', 1.5); }
           break;
-        case 'gun': Sound.horn(1.2); if (!p || !p.ocs) toast('START!', 1.8, 'good'); break;
+        case 'gun': Sound.horn(1.2); if ((!p || !p.ocs) && !(p && p.dsq)) toast(world.seq > 1 ? 'START! Klassenflagge runter' : 'START!', 1.8, 'good'); break;
+        case 'flag':
+          if (e.what === 'prep') { Sound.horn(0.9); toast('Vorbereitungssignal: ' + flagNote + ' – noch 4 Minuten'.replace('4', world.seq - 1), 4); }
+          else if (e.what === 'one') { Sound.horn(2.2); toast('Eine Minute: Vorbereitungsflagge runter (langer Ton)', 3.5); }
+          break;
+        case 'dsq':
+          if (e.boat === p) { Sound.tone(110, 0.8, 'sawtooth', 0.12); toast(`Disqualifiziert (${e.code}): in der letzten Minute über der Linie`, 5, 'bad'); setTimeout(showResults, 4000); }
+          else if (!p) toast(`${e.boat.name}: ${e.code}`, 2.5, 'bad');
+          break;
         case 'ocs': if (e.boat === p) { toast('Frühstart! Zurück hinter die Startlinie', 4, 'bad'); } break;
         case 'ocsClear': if (e.boat === p) toast('Zurück hinter der Linie – jetzt neu starten!', 3, 'good'); break;
         case 'started': if (e.boat === p) toast('Gestartet! Kreuz zur Luvtonne – an Backbord lassen', 3.5, 'good'); break;
@@ -3478,6 +3536,23 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
     world.events.length = 0;
   }
 
+  // ---------- Flaggenanzeige (Startschiff-Mast) ----------
+  let flagNote = 'Flagge P';
+  const flagUI = { last: '' };
+  function updateFlags() {
+    const el = $('flags'); if (!el) return;
+    const fs = state === 'race' && world ? world.flagState() : null;
+    if (!fs) { if (flagUI.last !== '-') { el.classList.add('hidden'); flagUI.last = '-'; } return; }
+    const clsName = (SIM.CLASSES[world.clsKey] || {}).name || world.clsKey;
+    const key = (fs.cls ? 'c' : '') + (fs.prep || '');
+    if (key !== flagUI.last) {
+      flagUI.last = key; el.classList.remove('hidden');
+      el.querySelector('.fwrap').innerHTML = (fs.cls ? `<div class="fl fcls" title="Klassenflagge"><span>${clsName}</span></div>` : '') +
+        (fs.prep ? `<div class="fl f${fs.prep}" title="Vorbereitungsflagge ${fs.prep === 'B' ? 'Schwarz' : fs.prep}"></div>` : '');
+    }
+    const dt = Math.max(0, fs.next - world.t);
+    el.querySelector('.fnext').textContent = (fs.next === 0 ? 'Start in ' : 'Signal in ') + Math.floor(dt / 60) + ':' + String(Math.floor(dt % 60)).padStart(2, '0');
+  }
   function showResults() {
     if (state !== 'race') return;
     Rec.finish();
@@ -3490,8 +3565,8 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
     const best = rk[0].finishT;
     const p = world.player, place = p ? rk.indexOf(p) + 1 : 0;
     $('resplace').textContent = place + '. Platz';
-    $('ressub').textContent = place === 1 ? 'Sieg! Starke Leistung an der Pinne.' : place <= 3 ? 'Podium – gut gesegelt!' : 'Weiter üben – Dreher und Trimm entscheiden.';
-    $('restable').innerHTML = rk.map((b, i) => `<tr class="${b.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${HEX(b.color)}"></span>${b.name}<small>${b.sailNo}</small></td><td>${b.finishT != null ? fmt(b.finishT) : '<i>segelt</i>'}</td><td>${b.finishT != null && i > 0 ? '+' + (b.finishT - best).toFixed(0) + ' s' : ''}</td></tr>`).join('');
+    $('ressub').textContent = p && p.dsq ? 'Disqualifiziert – in der letzten Minute vor dem Start über der Linie.' : place === 1 ? 'Sieg! Starke Leistung an der Pinne.' : place <= 3 ? 'Podium – gut gesegelt!' : 'Weiter üben – Dreher und Trimm entscheiden.';
+    $('restable').innerHTML = rk.map((b, i) => `<tr class="${b.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${HEX(b.color)}"></span>${b.name}<small>${b.sailNo}</small></td><td>${b.finishT != null ? fmt(b.finishT) : world.isDsq(b) ? '<b style="color:#ff6b6b">' + (b.dsq || (world.pflag === 'B' ? 'BFD' : 'UFD')) + '</b>' : '<i>segelt</i>'}</td><td>${b.finishT != null && i > 0 ? '+' + (b.finishT - best).toFixed(0) + ' s' : ''}</td></tr>`).join('');
     $('resstats').textContent = `Strecke ${(p.dist / SIM.SPEED_SCALE / 1852).toFixed(2)} sm · ${Math.max(0, p.tacks)} Wenden/Halsen`;
   }
 
@@ -3514,6 +3589,7 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
   }
   let hudT = 0;
   function updateHUD(dt) {
+    updateFlags();
     if (!world.player) { updateSpecHUD(dt); return; }
     const p = world.player, t = world.t;
     hudT -= dt;
@@ -3967,7 +4043,7 @@ const MODELS = { "49er": {"pos": "foy5v1kXBz8+eRxAfoy5v1kXBz8+eRxAAG+5vzm0CD+qgh
     const n = Math.min(MAXP, Math.max(humans.length, mp.fillAI ? (settings.course === 'ac' ? 2 : 6) : humans.length));
     const fleet = [];
     for (let i = 0; i < n; i++) fleet.push(i < humans.length ? { human: true, name: humans[i].name, id: humans[i].id } : { human: false });
-    const cfg = { seed: (Math.random() * 1e9) | 0, cls: SIM.CLASSES[settings.cls] ? settings.cls : '470', course: settings.course, def: settings.course === 'custom' ? settings.customDef : null, laps: settings.laps, difficulty: settings.difficulty, fleet, t: -60 };
+    const cfg = { seed: (Math.random() * 1e9) | 0, cls: SIM.CLASSES[settings.cls] ? settings.cls : '470', course: settings.course, def: settings.course === 'custom' ? settings.customDef : null, laps: settings.laps, difficulty: settings.difficulty, fleet, t: -60 * (+settings.seq || 1), seq: +settings.seq || 1, pflag: settings.pflag || 'P' };
     mp.cfg = cfg; mp.started = true; mp.mySlot = specOn ? -1 : 0;
     for (const h of humans) if (h.id !== 'host') Net.send(h.id, { type: 'start', cfg, you: h.id });
     hideMP(); startRace(cfg);
