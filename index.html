@@ -635,7 +635,8 @@ const SIM = (() => {
       this.s = C.course;
       this.k = clamp(C.L / 5, 0.5, 3.2);
       this.half = C.L * 0.45;
-      this.lineLen = Math.max(LINE_MIN(C), 2.5 * C.L * (opts.fleet || []).length);
+      // Startlinie wieder in Standardlänge (kurze Linien überforderten die KI-Boote)
+      this.lineLen = 0;
       this.course = buildCourse(opts.course || 'ud', clamp(opts.laps || 1, 1, 5), this.s, opts.def, this.lineLen);
       this.rng = mulberry32(opts.seed || 1);
       this.rngW = mulberry32(((opts.seed || 1) ^ 0x9e3779b9) >>> 0); // eigener Zufall für Böen -> bei allen Spielern gleich
