@@ -3277,9 +3277,12 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
       const ff = Math.min(1, f * 1.2);
       C = lerp3(lerp3(T, Hd, 0.5), C, ff);
       const span = Math.hypot(C[0] - T[0], C[2] - T[2]) + 1e-3;
-      const fwd = -1, depth = (S.kite.type === 'sym' ? 0.55 : 0.42) * span * ff;
+      // Profiltiefe wie bei echten Segeln: Spi ~25–30 % der Sehne, Gennaker ~16 %
+      const sym = S.kite.type === 'sym';
+      const fwd = -1, depth = (sym ? 0.25 + 0.06 * s : 0.16) * span * ff;
+      const dA = sym ? 1 : 0.72; // Gennaker: größte Tiefe bei ~38 % hinter dem Vorliek
       const p = this.kiteGeo.attributes.position.array; let k = 0;
-      const breathe = 1 + Math.sin(time * 0.9 + b.idx) * 0.015;
+      const breathe = 1 + Math.sin(time * 0.9 + b.idx) * 0.025 + Math.sin(time * 2.3 + b.idx * 2.1) * 0.012; // Atmen mit Böen und Seegang
       // Einfallen nur bei echter Ursache: zu hoch am Wind (kiteOver) oder zu tief im Windschatten (kiteBlank)
       const twaK = Math.abs(b.twa || 0) / DEG;
       const blank = b.kiteBlank != null ? b.kiteBlank : (S.kite.type === 'asym' ? clamp((twaK - 158) / 14, 0, 1) * f : 0);
@@ -3289,11 +3292,13 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
       for (let j = 0; j <= 14; j++) {
         const v = j / 14;
         const Lp = lerp3(T, Hd, v), Qp = lerp3(C, Hd, v);
-        const bulgeV = Math.sin(Math.PI * Math.min(1, v * 0.95 + 0.05));
+        const bulgeV = Math.pow(Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.08)), 0.8) * (sym ? 1 : 1 - 0.35 * v); // oben flacher
         for (let i = 0; i <= 10; i++) {
           const u = i / 10;
           const P = lerp3(Lp, Qp, u);
-          const bu = Math.sin(Math.PI * u) * bulgeV * depth * breathe * (1 - 0.55 * ko);
+          const bu = Math.sin(Math.PI * Math.pow(u, dA)) * bulgeV * depth * breathe * (1 - 0.55 * ko)
+            // Achterliek flattert leicht
+            + (u > 0.8 ? (u - 0.8) / 0.2 * Math.sin(time * 9 + v * 7 + b.idx) * 0.012 * span * ff : 0);
           const curl = (u < 0.2 ? -curlAmt * 0.06 * span * (0.2 - u) / 0.2 * (0.6 + 0.4 * Math.sin(time * 6 + v * 5) * Math.min(1, ko * 2 + 0.2)) : 0)
             + ko * Math.sin(time * 11 - u * 6 + v * 4) * 0.1 * span * Math.sin(Math.PI * u);
           // vor dem Wind bläht sich der Spi nach vorn statt seitlich
