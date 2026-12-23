@@ -5052,7 +5052,21 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
       if (state === 'replay') { applyReplay(dt); world.events.length = 0; }
       else {
         acc += dt;
-        while (acc >= 1 / 60) { world.step(1 / 60, state === 'race' ? input : null); acc -= 1 / 60; }
+        while (acc >= 1 / 60) {
+          for (const b of world.boats) { b._px = b.x; b._pz = b.z; b._ph = b.h; b._pf = b.fly || 0; }
+          world.step(1 / 60, state === 'race' ? input : null); acc -= 1 / 60;
+        }
+        // Darstellung zwischen den beiden letzten Physikschritten interpolieren (kein Ruckeln bei 90/120/144 Hz)
+        const al = clamp(acc * 60, 0, 1);
+        for (const b of world.boats) {
+          if (b._px == null) continue;
+          b._cx = b.x; b._cz = b.z; b._ch = b.h; b._cf = b.fly || 0;
+          if (Math.hypot(b.x - b._px, b.z - b._pz) > 20) continue; // Sprung (z. B. Neustart) nicht interpolieren
+          let dh = b.h - b._ph; dh = ((dh + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+          b.x = b._px + (b._cx - b._px) * al; b.z = b._pz + (b._cz - b._pz) * al; b.h = b._ph + dh * al;
+          if (b.fly != null) b.fly = b._pf + (b._cf - b._pf) * al;
+          b._interp = true;
+        }
         if (state === 'race') { Rec.tick(); handleEvents(); } else world.events.length = 0;
       }
       for (const v of views) v.update(dt, visTime);
@@ -5130,6 +5144,8 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
     sun.position.set(fp.x + sunDir.x * 80, sunDir.y * 80, fp.z + sunDir.z * 80);
     sun.target.position.set(fp.x, 0, fp.z);
     Post.render(scene, camera);
+    // Interpolierte Darstellungswerte wieder durch den echten Physikzustand ersetzen
+    if (world) for (const b of world.boats) if (b._interp) { b.x = b._cx; b.z = b._cz; b.h = b._ch; if (b.fly != null) b.fly = b._cf; b._interp = false; }
   }
   $('bhelp').classList.toggle('off', !settings.help);
   requestAnimationFrame(frame);
