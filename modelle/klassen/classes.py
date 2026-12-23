@@ -93,7 +93,7 @@ def f50():
         hh = H.build("Rumpf%d" % s, NT=56, NQ=12); hh["x0"] = s * x; o.append(hh)
         # Crew-Wanne im Rumpf (game z 1.5..5.5)
         t0, t1 = (1.5 + L / 2) / L, (5.6 + L / 2) / L
-        o += H.deck("Deck%d" % s, camber=0.05, NT=40, NX=6, recesses=[(s * x - 0.3, s * x + 0.3, t0, t1, 0.55)])
+        o += H.deck("Deck%d" % s, camber=0.05, NT=40, NX=6, recesses=[(s * x - 0.34, s * x + 0.34, t0, t1, -0.15)])
     y = 1.0
     o.append(tube("BalkenV", [(-x, 2.6, y), (x, 2.6, y)], 0.22, "carbon", 16))
     o.append(tube("BalkenH", [(-x, -4.6, y), (x, -4.6, y)], 0.18, "carbon", 16))
@@ -112,14 +112,16 @@ def ac75():
              style="chine", chineH=0.35, flare=0.0, rake=-0.4, bowT=True)
     o = [H.build(NT=60, NQ=14)]
     t = lambda z: (z + L / 2) / L
-    o += H.deck(camber=0.08, NT=56, NX=16, recesses=[(-1.0, 1.0, t(0.65), t(10.15), 0.75), (-1.8, -0.9, t(1.8), t(9.8), 0.85), (0.9, 1.8, t(1.8), t(9.8), 0.85)], mat="deck")
+    o += H.deck(camber=0.08, NT=56, NX=16, recesses=[(-1.0, 1.0, t(0.65), t(10.15), 0.75), (-1.8, -0.9, t(1.8), t(9.8), 0.1), (0.9, 1.8, t(1.8), t(9.8), 0.1)], mat="deck")
     # Kielflosse (Bustle) entlang der Mitte
     o.append(ellipsoid("Bustle", (0, -1.2, -0.62), (0.45, 7.5, 0.55), "hull", 24, 12))
     # Verkleidung am Mastfuß
     o.append(box("Mastverkleidung", (1.4, 3.0, 0.35), (0, 3.2, 1.38), "carbon", 0.15))
     for s in (1, -1):
-        for z in (3.0, 4.6, 7.2):
-            o.append(cyl("Grinder%d_%d" % (s, int(z * 10)), 0.12, 0.6, (s * 1.35, -z + 0.6, 1.15), "metal", verts=12))
+        for z in (3.0, 4.6, 7.2, 9.2):
+            # Grindersockel vor jedem Crewplatz (Kurbeln auf Handhöhe)
+            o.append(cyl("Grinder%d_%d" % (s, int(z * 10)), 0.09, 1.05, (s * 1.35, -z + 0.55, 0.62), "carbon", verts=12))
+            o.append(cyl("Kurbel%d_%d" % (s, int(z * 10)), 0.02, 0.36, (s * 1.35, -z + 0.47, 1.18), "metal", (0, math.pi / 2, 0), verts=8))
     return o, [], None
 
 def imoca():
