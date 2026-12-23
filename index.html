@@ -2642,8 +2642,9 @@ const MODELS = { "49er": {"static": {"pos": "Vg4BwMsQBz9pbxxAVg4BwMsQBz9pbxxACfk
         for (const s of [1, -1]) {
           const st = box(0.03, 1.2, 0.15, blk, 0.3); st.position.set(s * x, -0.55, S.foilZ); this.tilt.add(st);
           const tip = foilPlate(0.65, 0.14, 0.03, blk); tip.position.set(s * (x - 0.28), -1.2, S.foilZ); tip.rotation.z = s * 0.25; this.tilt.add(tip);
-          const rs = box(0.025, 1.1, 0.13, blk, 0.3); rs.position.set(s * x, -0.45, L / 2 + 0.05); this.rudderM.add(rs);
-          const rw = foilPlate(0.6, 0.09, 0.02, blk); rw.position.set(s * x, -1.0, L / 2 + 0.05); this.rudderM.add(rw);
+          const rp = new THREE.Group(); rp.position.set(s * x, 0, L / 2 + 0.05); this.rudderM.add(rp); (this.rudderPivots = this.rudderPivots || []).push(rp);
+          const rs = box(0.025, 1.1, 0.13, blk, 0.3); rs.position.set(0, -0.45, 0); rp.add(rs);
+          const rw = foilPlate(0.6, 0.09, 0.02, blk); rw.position.set(0, -1.0, 0); rp.add(rw);
         }
       } else if (S.app === 'f50') {
         const x = S.hullX, y = deckY - 0.05;
@@ -2660,8 +2661,9 @@ const MODELS = { "49er": {"static": {"pos": "Vg4BwMsQBz9pbxxAVg4BwMsQBz9pbxxACfk
         }
         this.rudderM = new THREE.Group(); this.tilt.add(this.rudderM);
         for (const s of [1, -1]) {
-          const rs = box(0.1, 2.8, 0.45, blk, 0.3); rs.position.set(s * x, -1.2, L / 2 - 0.3); this.rudderM.add(rs);
-          const rw = foilPlate(1.6, 0.35, 0.07, blk); rw.position.set(s * x, -2.55, L / 2 - 0.3); this.rudderM.add(rw);
+          const rp = new THREE.Group(); rp.position.set(s * x, 0, L / 2 - 0.3); this.rudderM.add(rp); (this.rudderPivots = this.rudderPivots || []).push(rp);
+          const rs = box(0.1, 2.8, 0.45, blk, 0.3); rs.position.set(0, -1.2, 0); rp.add(rs);
+          const rw = foilPlate(1.6, 0.35, 0.07, blk); rw.position.set(0, -2.55, 0); rp.add(rw);
         }
       } else if (S.app === 'ac75') {
         // Cockpit-Rinne mit Crew-Pods, schwenkbare Foil-Arme mit T-Flügeln, T-Ruder
@@ -2700,7 +2702,7 @@ const MODELS = { "49er": {"static": {"pos": "Vg4BwMsQBz9pbxxAVg4BwMsQBz9pbxxACfk
           const fg = new THREE.Group(); fg.position.z = S.foilZ; fg.add(fm); fg.userData.s = s; this.tilt.add(fg); this.foils.push(fg);
         }
         this.rudderM = new THREE.Group(); this.tilt.add(this.rudderM);
-        for (const s of [1, -1]) { const r = box(0.12, 2.6, 0.8, blk, 0.4); r.position.set(s * 1.7, -0.6, L / 2 - 0.6); this.rudderM.add(r); }
+        for (const s of [1, -1]) { const rp = new THREE.Group(); rp.position.set(s * 1.7, 0, L / 2 - 0.6); this.rudderM.add(rp); (this.rudderPivots = this.rudderPivots || []).push(rp); const r = box(0.12, 2.6, 0.8, blk, 0.4); r.position.set(0, -0.6, 0); rp.add(r); }
         this.tilt.add(between([0, deckY + 0.2, -L / 2 + 0.4], [0, deckY + 0.35, -L / 2 - S.kite.sprit], 0.12, blk, 0.3, 0.5));
         const pulpit = wire([[-1.1, deckY, -L / 2 + 2.5], [-0.5, deckY + 0.7, -L / 2 + 1.2], [0.5, deckY + 0.7, -L / 2 + 1.2], [1.1, deckY, -L / 2 + 2.5]], 0xc9ccd0, 1);
         this.tilt.add(pulpit);
@@ -2989,7 +2991,7 @@ const MODELS = { "49er": {"static": {"pos": "Vg4BwMsQBz9pbxxAVg4BwMsQBz9pbxxACfk
       const k = Math.min(1, dt * 5);
       for (const c of this.sailors) {
         const { s, slot } = c;
-        c.side += clamp(wTarget - c.side, -dt * 1.9, dt * 1.9);
+        c.side += clamp(wTarget - c.side, -dt * 1.4, dt * 1.4);
         const sd = c.side >= 0 ? 1 : -1, z = slot.z;
         const rail = this.rail(z);
         const deckY = this.hasModel && S.modelDeck ? S.modelDeck : S.deck + (S.wing ? (S.app === 'moth' ? 0.08 : 0.05) : 0);
@@ -3015,7 +3017,19 @@ const MODELS = { "49er": {"static": {"pos": "Vg4BwMsQBz9pbxxAVg4BwMsQBz9pbxxACfk
         } else if (slot.role === 'stand') {
           p = { ...POSE.stand, x: sd * 1.2, y: deckY - 0.45 + 0.88, z, rx: 0, ry: Math.PI + sd * 0.35, rz: 0, ny: 0 }; c.mode = 'grind';
         } else if (crossing) {
-          p = { ...POSE.crouch, x: c.side * rail * 0.7, y: deckY + 0.35, z, rx: 0, ry: -sd * (Math.PI / 2 + 0.3), rz: 0, ny: 0 };
+          // Wende/Halse: vom Rand nach innen, tief unter dem Baum ducken, mit Blick nach vorn auf die andere Seite wechseln
+          const sn = clamp(c.side / 0.85, -1, 1), f = 1 - Math.abs(sn);
+          const u = Math.min(1, f * 2.5), ue = u * u * (3 - 2 * u);
+          const boomH = this.boomPivot ? this.boomPivot.position.y - deckY : 1;
+          const hip = 0.14 + 0.16 * (1 - ue);
+          const T = 0.62 * s.sc, need = boomH - 0.3 - hip;
+          const spD = Math.acos(clamp(need / T, 0.18, 0.9));
+          const o = slot.role === 'helm' ? 0.35 : 0.2;
+          p = { ...POSE.crouch, sp: 0.55 + (spD - 0.55) * ue, nk: -0.25 - 0.45 * ue, th: -2.0 - 0.2 * ue, kn: 2.2 + 0.25 * ue,
+            al: -0.7, el: -0.5, ar: -0.7, er: -0.5,
+            x: sn * rail * (0.82 - 0.12 * ue), y: deckY + hip, z: z + (slot.role === 'helm' ? 0.08 : -0.05) * ue, rx: 0,
+            ry: Math.PI + sn * (Math.PI / 2 - o), rz: 0, ny: -sn * 0.3 };
+          c.mode = 'cross';
         } else {
           const trapOn = slot.trap && !downwind && (S.app === '49er' || S.app === 'skiff' || S.app === 'nacra' ? b.v > 3 && power > 0.15 : power > 0.45);
           const ry = -sd * (Math.PI / 2 + (slot.role === 'helm' ? 0.35 : 0.2));
@@ -3044,7 +3058,17 @@ const MODELS = { "49er": {"static": {"pos": "Vg4BwMsQBz9pbxxAVg4BwMsQBz9pbxxACfk
         if (c.mode === 'none') { if (c.wire) c.wire.visible = false; continue; }
         const r = s.root.position, sd = c.sd;
         const aft = sd > 0 ? s.aL : s.aR, fwd = sd > 0 ? s.aR : s.aL;
-        if (c.mode === 'grind') {
+        if (c.mode === 'cross') {
+          const dy = r.y - 0.12;
+          if (slot.role === 'helm') {
+            const E = new THREE.Vector3(r.x * 0.5, r.y + 0.28, r.z + 0.32);
+            s.reach(aft, E, this.tilt); this.handE = E;
+            s.reach(fwd, T.set(r.x - sd * 0.25, dy, r.z - 0.3), this.tilt);
+          } else {
+            s.reach(s.aL, T.set(r.x + 0.28, dy, r.z - 0.32), this.tilt);
+            s.reach(s.aR, T.set(r.x - 0.28, dy, r.z - 0.32), this.tilt);
+          }
+        } else if (c.mode === 'grind') {
           s.reach(s.aL, T.set(r.x + 0.16, r.y + 0.32, r.z - 0.45), this.tilt);
           s.reach(s.aR, T.set(r.x - 0.16, r.y + 0.32, r.z - 0.45), this.tilt);
         } else if (slot.role === 'helm') {
@@ -3110,7 +3134,8 @@ const MODELS = { "49er": {"static": {"pos": "Vg4BwMsQBz9pbxxAVg4BwMsQBz9pbxxACfk
       } else this.heelVis += (heel - this.heelVis) * Math.min(1, dt * 3);
       this.tilt.rotation.set(this.pitch, 0, this.heelVis + this.roll, 'YXZ');
       if (!S.wingSail) this.boomPivot.rotation.y = b.boom;
-      if (this.rudderM) this.rudderM.rotation.y = b.rudder * 0.45;
+      if (this.rudderPivots) for (const rp of this.rudderPivots) rp.rotation.y = b.rudder * 0.45;
+      else if (this.rudderM) this.rudderM.rotation.y = b.rudder * 0.45;
       if (this.tiller) this.tiller.rotation.y = this.key === 'nacra' ? 0 : b.rudder * 0.45;
       this.windex.rotation.y = -(b.awaS || 0);
       if (this.keel) { this.keelAng += (-hs2 * 0.6 - this.keelAng) * Math.min(1, dt); this.keel.rotation.z = this.keelAng; }
