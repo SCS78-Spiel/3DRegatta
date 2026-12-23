@@ -1734,7 +1734,7 @@ void main(){
   // Grafikqualität: 'high' = mit Nachbearbeitung, 'low' = schnell
   let GFX = 'high';
   try { const s0 = JSON.parse(localStorage.getItem('regatta3d') || 'null'); if (s0 && s0.gfx) GFX = s0.gfx; } catch (e) {}
-  const prFor = (q) => Math.min(window.devicePixelRatio || 1, q === 'low' ? 1.25 : isTouch ? 1.75 : 2);
+  const prFor = (q) => Math.min(window.devicePixelRatio || 1, q === 'low' ? 1.25 : 2);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(prFor(GFX));
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -4989,7 +4989,7 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
     const mBright = mat(BRIGHT_FS, { tDiffuse: { value: null }, uTexel: { value: new THREE.Vector2() }, uThr: { value: 0.93 } });
     const mBlur = mat(BLUR_FS, { tDiffuse: { value: null }, uDir: { value: new THREE.Vector2() } });
     const mComp = mat(COMP_FS, { tDiffuse: { value: main.texture }, tBloom: { value: a1.texture }, tBloom2: { value: a2.texture }, uTexel: { value: new THREE.Vector2() },
-      uBloom: { value: 0.28 }, uFxaa: { value: useMS ? 0 : 1 }, uVig: { value: 0.35 }, uSat: { value: 1.07 } });
+      uBloom: { value: 0.0 }, uFxaa: { value: useMS ? 0 : 1 }, uVig: { value: 0.35 }, uSat: { value: 1.07 } });
     const pScene = new THREE.Scene(), pCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mComp); quad.frustumCulled = false; pScene.add(quad);
     const pass = (m, target) => { quad.material = m; renderer.setRenderTarget(target); renderer.render(pScene, pCam); };
@@ -5011,10 +5011,7 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
       try {
         size();
         renderer.setRenderTarget(main); renderer.render(scene, cam);
-        mBright.uniforms.tDiffuse.value = main.texture; mBright.uniforms.uTexel.value.set(1 / W, 1 / H); mBright.uniforms.uThr.value = 0.93; pass(mBright, a1);
-        blur(a1, b1, a1.width, a1.height);
-        mBright.uniforms.tDiffuse.value = a1.texture; mBright.uniforms.uTexel.value.set(1 / a1.width, 1 / a1.height); mBright.uniforms.uThr.value = 0.0; pass(mBright, a2);
-        blur(a2, b2, a2.width, a2.height); blur(a2, b2, a2.width, a2.height);
+        // Überstrahlen (Bloom) abgeschaltet – Bild bleibt gestochen scharf
         pass(mComp, null);
       } catch (e) { console.warn('Post aus', e); broken = true; renderer.setRenderTarget(null); renderer.render(scene, cam); }
     }
