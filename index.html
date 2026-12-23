@@ -322,7 +322,7 @@ body.replaying #specend{display:none}
         <li><b>Spinnaker / Gennaker</b> (470er, 49er, Nacra 17, IMOCA): Nach der Luvtonne mit dem Knopf über der Schot (oder Taste G) setzen – auf Raumschots- und Vorwindkurs deutlich schneller. Vor der Leetonne wieder bergen, sonst wird das Boot am Wind überpowert und langsam. Der Spi trägt bis ca. 85° zum Wind, der Gennaker bis ca. 70°. Das musst du immer selbst machen – auch bei automatischem Trimm.</li>
         <li><b>Kentern:</b> Wird die Krängung in einer Böe zu groß (Trimmanzeige „Kentergefahr – fieren!“), kentert das Jollen-/Skiff-/Kat-Boot. Auch eine harte Halse mit viel Wind und Fahrt (Patenthalse) oder ein überpowerter Gennaker wirft dich um. Dann „Aufrichten“ tippen (Taste R). Rechtzeitig fieren hilft – die Automatik fiert in Böen von selbst. Die IMOCA kentert nicht, schießt aber in den Wind (Sonnenschuss).</li>
         <li><b>Foiler (Moth, Nacra 17):</b> Über ca. 9–10 kn hebt das Boot ab und wird viel schneller. Mit genug Fahrt und sanftem Ruder bleibst du auch in Wende und Halse auf den Foils (Wende-Knopf/Leertaste fährt die Wende automatisch weich). Hartes Ruderlegen oder zu viel Fahrtverlust → das Boot fällt ins Wasser und muss neu abheben.</li>
-        <li><b>Wegerecht:</b> Backbordbug weicht Steuerbordbug, Luv weicht Lee. Kollision = 720°-Kringel, Tonne berührt = 360°.</li>
+        <li><b>Wegerecht</b> (Wettfahrtregeln): Backbordbug weicht Steuerbordbug (R10), Luv weicht Lee (R11), klar achteraus hält frei (R12), wer wendet hält frei bis zum Am-Wind-Kurs (R13), wer gerade durch Wende/Halse Wegerecht bekommt, muss erst Raum zum Ausweichen lassen (R15). In der Zone (3 Bootslängen) um die Bahnmarke bekommt das Innenboot Bahnmarkenraum, wenn es beim Eintritt des ersten Boots überlappt war – sonst das Boot klar voraus (R18; nicht zwischen Booten auf verschiedenen Bugen auf der Kreuz). Kollision = 720°-Kringel, Tonne berührt = 360°.</li>
       </ul>
     </details>
   </div>
@@ -668,7 +668,7 @@ const SIM = (() => {
       for (let i = 0; i < 14; i++) this.puffs.push(this.newPuff(true));
       this.events = [];
       this.boats = [];
-      this.pairCool = {};
+      this.pairCool = {}; this.room = {};
       this.markCool = new Map();
       this.autoTrim = !!opts.autoTrim;
       this.gd = 0; this.gs = 12;
@@ -784,6 +784,7 @@ const SIM = (() => {
         else this.aiControl(b, w, dt);
         this.physics(b, w, dt);
       }
+      this.updateZones();
       this.collisions();
       for (const b of this.boats) if (!b.remote) this.progressCourse(b);
     }
@@ -932,11 +933,90 @@ const SIM = (() => {
       return p;
     }
 
-    giveWay(b, o, w) {
-      const tb = sgn(wrap(w.dir - b.h)), to = sgn(wrap(w.dir - o.h));
-      if (tb !== to) return tb < 0;
-      const proj = (b.x - o.x) * Math.sin(w.dir) + (b.z - o.z) * -Math.cos(w.dir);
-      return proj > 0;
+    giveWay(b, o, w) { return this.ruling(b, o, w).guilty === b; }
+
+    // Wettfahrtregeln Teil 2 (vereinfacht): 18 Bahnmarkenraum, 13 Wenden, 10 Backbord/Steuerbord,
+    // 12 klar achteraus, 11 Luv/Lee, 15 Wegerecht erlangt -> erst Raum zum Freihalten geben
+    ruling(a, c, w) {
+      const t = this.t, C = this.cls, dir = w.dir;
+      const tack = (b) => sgn(wrap(dir - b.h));          // +1 Steuerbordbug, -1 Backbordbug
+      const ang = (b) => Math.abs(wrap(dir - b.h)) / DEG; // 0 = im Wind
+      const close = optAngles(this.gs, C).up - 4;
+      // Regel 13: vom Durchgang durch den Wind bis zum Am-Wind-Kurs
+      const tacking = (b) => b.turnKind === 'tack' && t - b.lastTackT < 6 && ang(b) < close;
+      const ta = tack(a), tc = tack(c);
+      const R = (guilty, rule, reason) => ({ guilty, other: guilty === a ? c : a, rule, reason });
+      // Regel 18: Bahnmarkenraum
+      const rm = this.room[Math.min(a.idx, c.idx) + '-' + Math.max(a.idx, c.idx)];
+      if (rm && a.zone === rm.mark && c.zone === rm.mark) {
+        const beat = rm.beat && ta !== tc; // 18.1(a): nicht zwischen Booten auf entgegengesetzten Bugen auf der Kreuz
+        if (!beat) {
+          const ent = rm.ent === a.idx ? a : c;
+          if (!tacking(ent)) return R(ent === a ? c : a, 18, 'Bahnmarkenraum nicht gegeben (Regel 18)');
+        }
+      }
+      // Regel 13
+      const tka = tacking(a), tkc = tacking(c);
+      if (tka && !tkc) return R(a, 13, 'Beim Wenden muss man freihalten (Regel 13)');
+      if (tkc && !tka) return R(c, 13, 'Beim Wenden muss man freihalten (Regel 13)');
+      let res;
+      if (tka && tkc) res = R(a.lastTackT > c.lastTackT ? a : c, 13, 'Beim Wenden muss man freihalten (Regel 13)');
+      else if (ta !== tc) res = R(ta < 0 ? a : c, 10, 'Backbordbug muss Steuerbordbug ausweichen (Regel 10)');
+      else {
+        // klar achteraus: ganz hinter der Querlinie durch das Heck des anderen
+        const H = C.L / 2;
+        const astern = (b, o) => {
+          const fx = Math.sin(o.h), fz = -Math.cos(o.h);
+          const bx = b.x + Math.sin(b.h) * H, bz = b.z - Math.cos(b.h) * H;
+          return (bx - o.x) * fx + (bz - o.z) * fz < -H;
+        };
+        if (astern(a, c)) res = R(a, 12, 'Klar achteraus muss freihalten (Regel 12)');
+        else if (astern(c, a)) res = R(c, 12, 'Klar achteraus muss freihalten (Regel 12)');
+        else {
+          const proj = (a.x - c.x) * Math.sin(dir) + (a.z - c.z) * -Math.cos(dir);
+          res = R(proj > 0 ? a : c, 11, 'Luv muss Lee freihalten (Regel 11)');
+        }
+      }
+      // Regel 15: wer das Wegerecht gerade durch eigene Wende/Halse bekommen hat, muss erst Raum zum Freihalten geben
+      const rw = res.other;
+      if (res.rule !== 13 && t - rw.lastTackT < 2.5 && t - res.guilty.lastTackT > 2.5)
+        return R(rw, 15, (rw.turnKind === 'gybe' ? 'Nach der Halse' : 'Nach der Wende') + ' zuerst Raum zum Freihalten geben (Regel 15)');
+      return res;
+    }
+
+    // Zone (3 Bootslängen) der nächsten Bahnmarke verfolgen und beim Eintritt festhalten, wer Bahnmarkenraum bekommt
+    updateZones() {
+      const C = this.cls, Z = 3 * C.L, B = this.boats;
+      for (const b of B) {
+        let id = null, mx = 0, mz = 0;
+        const st = !b.done && b.leg > 0 ? this.legInfo(b) : null;
+        if (st && (st.t === 'mark' || st.t === 'gate')) {
+          const ms = st.t === 'mark' ? [st.m] : [st.a, st.b];
+          let best = 1e9;
+          for (const m of ms) { const d = Math.hypot(m.x - b.x, m.z - b.z); if (d < best) { best = d; id = m; } }
+          if (best > Z) id = null; else { mx = id.x; mz = id.z; }
+        }
+        const prev = b.zone || null;
+        b.zone = id;
+        if (id === prev) continue;
+        // Zone verlassen / neue Marke: alte Einträge löschen
+        for (const k in this.room) { const [i, j] = k.split('-').map(Number); if (i === b.idx || j === b.idx) delete this.room[k]; }
+        if (!id) continue;
+        const beat = Math.abs(wrap(bearing(b.x, b.z, mx, mz) - this.gd)) < 70 * DEG;
+        for (const o of B) {
+          if (o === b || o.done) continue;
+          if (o.zone === id) continue; // o war zuerst drin – damals schon entschieden (bzw. kein Raum)
+          if (Math.hypot(o.x - mx, o.z - mz) > Z + C.L * 3) continue;
+          // b erreicht die Zone zuerst: überlappt -> Innenboot, sonst klar voraus (b) bekommt Raum
+          const H = C.L / 2, fx = Math.sin(b.h), fz = -Math.cos(b.h);
+          const obx = o.x + Math.sin(o.h) * H, obz = o.z - Math.cos(o.h) * H;
+          const oAstern = (obx - b.x) * fx + (obz - b.z) * fz < -H;
+          if (Math.hypot(o.x - b.x, o.z - b.z) > C.L * 4) continue;
+          let ent = b;
+          if (!oAstern && Math.hypot(o.x - mx, o.z - mz) < Math.hypot(b.x - mx, b.z - mz)) ent = o;
+          this.room[Math.min(b.idx, o.idx) + '-' + Math.max(b.idx, o.idx)] = { mark: id, ent: ent.idx, beat };
+        }
+      }
     }
 
     aiControl(b, w, dt) {
@@ -1144,7 +1224,7 @@ const SIM = (() => {
       b.dist += b.v * m;
       const ts = sgn(twaS);
       if (ts !== b.tackSign) {
-        b.tackSign = ts; b.lastTackT = this.t; b.tacks++;
+        b.tackSign = ts; b.lastTackT = this.t; b.tacks++; b.turnKind = twa < 90 ? 'tack' : 'gybe';
         // Patenthalse: hohe Fahrt, viel Wind, hartes Ruder, Gennaker oben
         if (C.cap && twa > 100) {
           const spike = 13 * Math.pow(w.spd / 12, 2) * Math.abs(b.rudder) * (1 + 0.8 * b.kiteF) * (b.foiling ? 0.6 : 1);
@@ -1216,13 +1296,11 @@ const SIM = (() => {
           if (!a.remote) a.v *= 0.55; if (!c.remote) c.v *= 0.55;
           if (a.done || c.done) continue;
           const w = { dir: this.gd };
-          const guilty = this.giveWay(a, c, w) ? a : c;
-          const other = guilty === a ? c : a;
+          const rl = this.ruling(a, c, w), guilty = rl.guilty, other = rl.other;
           if (guilty.penalty === 0 || guilty.remote) {
-            if (!guilty.remote) { guilty.penalty = 360; guilty.penAcc = 0; }
-            const tackG = sgn(wrap(this.gd - guilty.h)), tackO = sgn(wrap(this.gd - other.h));
-            const reason = tackG !== tackO ? 'Backbordbug muss Steuerbordbug ausweichen' : 'Luv-Boot muss freihalten';
-            this.events.push({ type: 'collision', guilty, other, reason });
+            // Regel 44.2: Zwei-Drehungen-Strafe (720°) für Verstöße gegen Teil 2
+            if (!guilty.remote) { guilty.penalty = 720; guilty.penAcc = 0; }
+            this.events.push({ type: 'collision', guilty, other, reason: rl.reason, rule: rl.rule });
           }
         } else { if (!a.remote) a.v *= 0.98; if (!c.remote) c.v *= 0.98; }
       }
@@ -3175,12 +3253,13 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
       let T, Hd, C;
       if (S.kite.type === 'sym') {
         // Spinnakerbaum: raumschots nach vorn am Vorstag, vor dem Wind quer nach Luv gebrasst
-        const pl = 1.65 * sc, pa = (12 + 70 * s) * DEG, base = [0, d + 1.25 * sc, S.mastZ];
+        const pl = 1.65 * sc, pa = (12 + 78 * s) * DEG, base = [0, d + 1.25 * sc, S.mastZ];
         T = [wS * pl * Math.sin(pa), base[1] + (0.25 - 0.15 * s) * sc, base[2] - pl * Math.cos(pa)];
         Hd = [wS * 0.25 * s * sc, d + mh * 0.86, S.mastZ - (0.35 + 0.9 * s) * sc];
         // Schothorn: raumschots weit achtern in Lee (Schot zum Heck), vor dem Wind vorn und symmetrisch zum Hals
         const hwC = this.halfW(clamp((S.mastZ + L / 2) / L, 0, 1));
-        C = [side * (hwC + (0.9 + 0.9 * s) * sc), d + (0.9 + 0.7 * s) * sc, S.mastZ + (0.9 - 2.0 * s) * sc];
+        // Leeschot wird mit tieferem Kurs immer weiter gefiert: Schothorn wandert nach vorn, bleibt aber in Lee (Spi steht quer vor dem Boot)
+        C = [side * (hwC + (0.9 + 0.55 * s) * sc), d + (0.9 + 0.9 * s) * sc, S.mastZ + (0.9 - 2.4 * s) * sc];
         const p = this.pole; const a = new THREE.Vector3(...base), bb = new THREE.Vector3(...T);
         p.position.copy(a).add(bb).multiplyScalar(0.5); p.scale.y = a.distanceTo(bb); p.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bb.sub(a).normalize());
       } else {
@@ -3217,7 +3296,9 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
           const bu = Math.sin(Math.PI * u) * bulgeV * depth * breathe * (1 - 0.55 * ko);
           const curl = (u < 0.2 ? -curlAmt * 0.06 * span * (0.2 - u) / 0.2 * (0.6 + 0.4 * Math.sin(time * 6 + v * 5) * Math.min(1, ko * 2 + 0.2)) : 0)
             + ko * Math.sin(time * 11 - u * 6 + v * 4) * 0.1 * span * Math.sin(Math.PI * u);
-          let x = P[0] + side * (bu * 0.55 + curl), y = P[1] + bu * 0.1, z = P[2] + fwd * bu * 0.85;
+          // vor dem Wind bläht sich der Spi nach vorn statt seitlich
+          const sideB = S.kite.type === 'sym' ? 0.55 * (1 - 0.8 * s) : 0.55;
+          let x = P[0] + side * (bu * sideB + curl), y = P[1] + bu * 0.1, z = P[2] + fwd * bu * (0.85 + (S.kite.type === 'sym' ? 0.25 * s : 0));
           const J = this.jibPts;
           if (J && this.jibMesh && this.jibMesh.visible) {
             const fy = clamp((y - J.T[1]) / (J.Hd[1] - J.T[1] + 1e-6), 0, 1);
@@ -3229,7 +3310,8 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
                 // Fock-Fläche an dieser Stelle (inkl. Bauch) – Spinnaker muss in Lee davor/außen liegen
                 const jx = lx + (cx - lx) * clamp(ju, 0, 1) + Math.sign(cx || side) * 0.12 * Math.abs(cz - lz) * Math.sin(Math.PI * clamp(ju, 0, 1));
                 const need = jx + Math.sign(cx || side) * 0.18 * sc;
-                if (Math.sign(cx || side) === side && side * x < side * need) x = need;
+                // nur Teile, die in Lee des Vorstags hinter der Fock liegen – die Luvhälfte am Spibaum bleibt, wo sie ist
+                if (Math.sign(cx || side) === side && ju > 0 && side * x > side * lx - 0.05 && side * x < side * need) x = need;
               }
             }
           }
