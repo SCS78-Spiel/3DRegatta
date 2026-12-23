@@ -3253,13 +3253,13 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
       let T, Hd, C;
       if (S.kite.type === 'sym') {
         // Spinnakerbaum: raumschots nach vorn am Vorstag, vor dem Wind quer nach Luv gebrasst
-        const pl = 1.65 * sc, pa = (12 + 78 * s) * DEG, base = [0, d + 1.25 * sc, S.mastZ];
+        const pl = 1.95 * sc, pa = (12 + 78 * s) * DEG, base = [0, d + 1.25 * sc, S.mastZ];
         T = [wS * pl * Math.sin(pa), base[1] + (0.4 - 0.1 * s) * sc, base[2] - pl * Math.cos(pa) - 0.35 * sc * s];
         Hd = [0, d + mh * 0.95, S.mastZ - 0.06]; // Fall kommt oben am Mast heraus
         // Schothorn: raumschots weit achtern in Lee (Schot zum Heck), vor dem Wind vorn und symmetrisch zum Hals
         const hwC = this.halfW(clamp((S.mastZ + L / 2) / L, 0, 1));
         // Leeschot wird mit tieferem Kurs immer weiter gefiert: Schothorn wandert nach vorn, bleibt aber in Lee (Spi steht quer vor dem Boot)
-        C = [side * (hwC + (0.9 + 0.55 * s) * sc), d + (1.1 + 0.9 * s) * sc, S.mastZ - (0.5 + 2.2 * s) * sc];
+        C = [side * (hwC + (1.45 + 0.75 * s) * sc), d + (1.1 + 0.9 * s) * sc, S.mastZ - (0.5 + 2.2 * s) * sc];
         const p = this.pole; const a = new THREE.Vector3(...base), bb = new THREE.Vector3(...T);
         p.position.copy(a).add(bb).multiplyScalar(0.5); p.scale.y = a.distanceTo(bb); p.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bb.sub(a).normalize());
       } else {
