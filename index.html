@@ -3364,20 +3364,20 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
     update(dt, time) {
       const b = this.b, S = this.S, L = this.L;
       const fx = Math.sin(b.h), fz = -Math.cos(b.h), rx = Math.cos(b.h), rz = Math.sin(b.h);
-      const hl = L * 0.4, bh = (S.cat ? S.hullX + 0.2 : S.hull.B * 0.45);
+      const hl = Math.max(L * 0.4, 2.0), bh = Math.max(S.cat ? S.hullX + 0.2 : S.hull.B * 0.45, 1.0); // nicht jede kurze Welle mitnehmen
       const hc = waveH(b.x, b.z, time);
       const hb = waveH(b.x + fx * hl, b.z + fz * hl, time), hs = waveH(b.x - fx * hl, b.z - fz * hl, time);
       const hr = waveH(b.x + rx * bh, b.z + rz * bh, time), hlft = waveH(b.x - rx * bh, b.z - rz * bh, time);
       const fly = b.fly || 0, foil = SIM.CLASSES[this.key].foil;
       const lift = foil ? fly * foil.h : 0;
-      const waveK = 1 - 0.75 * (foil && !foil.partial ? fly : 0);
+      const waveK = 1 - (foil && !foil.partial ? Math.min(1, fly * 1.2) : 0); // fliegende Foiler folgen den Wellen nicht
       const targetY = (hc * 0.5 + (hb + hs) * 0.25) * waveK - 0.03 * this.sc + lift;
-      const k = Math.min(1, dt * 6);
+      const k = Math.min(1, dt * 4), kp = Math.min(1, dt * 2.5);
       const oldY = this.y;
       this.y += (targetY - this.y) * k;
       this.vy = (this.y - oldY) / Math.max(dt, 1e-3);
-      this.pitch += ((Math.atan2(hb - hs, 2 * hl) * 0.8 * waveK) + (foil && !foil.partial ? fly * 0.02 : 0) - this.pitch) * k;
-      this.roll += (Math.atan2(hr - hlft, 2 * bh) * 0.35 * waveK - this.roll) * k;
+      this.pitch += ((Math.atan2(hb - hs, 2 * hl) * 0.8 * waveK) + (foil && !foil.partial ? fly * 0.02 : 0) - this.pitch) * kp;
+      this.roll += (Math.atan2(hr - hlft, 2 * bh) * 0.35 * waveK - this.roll) * kp;
       this.y0 = this.y - lift;
       this.root.position.set(b.x, this.y, b.z);
       this.root.rotation.y = -b.h;
