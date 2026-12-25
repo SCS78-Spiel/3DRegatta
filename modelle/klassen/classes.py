@@ -147,8 +147,38 @@ def imoca():
     o.append(tube("Bugspriet", [(0, 8.0, 1.95), (0, L / 2 + 2.6, 1.9)], 0.12, "carbon", 12))
     return o, [], None
 
-BUILD = {'opti': opti, 'moth': moth, 'nacra': nacra, 'f50': f50, 'ac75': ac75, 'imoca': imoca}
-LEN = {'opti': 2.31, 'moth': 3.35, 'nacra': 5.25, 'f50': 15.0, 'ac75': 22.86, 'imoca': 18.3}
+def ilca():
+    # ILCA 7 (Laser): 4,19 m, 1,39 m breit, flacher Rumpf mit rundem Deck, kleiner selbstlenzender Fußraum, ungestagter Mast
+    L = 4.19
+    TS = [0, 0.05, 0.18, 0.4, 0.62, 0.82, 1.0]
+    H = Hull(L, TS, [0.01, 0.15, 0.47, 0.68, 0.685, 0.63, 0.53], [0.42, 0.405, 0.375, 0.345, 0.33, 0.32, 0.31],
+             [0.02, 0.09, 0.15, 0.16, 0.13, 0.09, 0.04], style="round", flare=0.05, rake=0.05)
+    o = [H.build(NT=56, NQ=14)]
+    t = lambda z: (z + L / 2) / L
+    o += H.deck(camber=0.07, NT=52, NX=14, recesses=[(-0.25, 0.25, t(0.25), t(1.62), 0.17)], mat="deck")
+    # Fußraum-Rand, Schwertkasten-Schlitz, Mastfuß, Lenzklappe
+    o.append(box("Schwertschlitz", (0.05, 0.34, 0.02), (0, -0.1, 0.395), "dark", 0.006))
+    o.append(cyl("Mastfuss", 0.045, 0.03, (0, -(-L / 2 + 1.03), 0.42), "metal", verts=16))
+    o.append(box("Lenzklappe", (0.12, 0.05, 0.03), (0, -1.58, 0.17), "dark", 0.005))
+    # Ausreitgurt im Fußraum (zum Heck gespannt) und Klampen/Blöcke
+    o.append(tube("Gurt", [(0, -0.3, 0.19), (0, -0.85, 0.27), (0, -1.55, 0.2)], 0.017, "strap", 6))
+    for sx in (1, -1):
+        o.append(box("Klampe%d" % sx, (0.06, 0.1, 0.03), (sx * 0.2, -0.15, 0.41), "dark", 0.008))
+    # Großschot-Hahnepot über dem Heck
+    o.append(tube("Hahnepot", [(-0.42, -1.99, 0.33), (0, -1.95, 0.46), (0.42, -1.99, 0.33)], 0.007, "strap", 6))
+    o.append(cyl("Schotblock", 0.035, 0.05, (0, -1.95, 0.47), "dark", verts=12))
+    # Schwert (weiß) und Ruder (weiß) mit Alu-Ruderkopf und langer Pinne + Ausleger
+    o.append(foil("Schwert", 0.32, 1.05, 0.04, (0, -0.1, 0.4), "hull", taper=0.9))
+    RP = (0, -(L / 2 + 0.03), 0.36)
+    r = [box("Ruderkopf", (0.06, 0.16, 0.26), (0, -(L / 2 + 0.06), 0.27), "metal", 0.012),
+         foil("Ruderblatt", 0.24, 0.9, 0.035, (0, -(L / 2 + 0.07), 0.2), "hull", taper=0.8),
+         tube("Pinne", [(0, -(L / 2 + 0.04), 0.4), (0, -1.6, 0.42), (0, -1.05, 0.43)], 0.019, "wood", 8),
+         tube("Ausleger", [(0, -1.05, 0.43), (0.05, -0.45, 0.47)], 0.011, "dark", 6)]
+    for x in r: x["rudder"] = True
+    return o, r, RP
+
+BUILD = {'ilca7': ilca, 'opti': opti, 'moth': moth, 'nacra': nacra, 'f50': f50, 'ac75': ac75, 'imoca': imoca}
+LEN = {'ilca7': 4.19, 'opti': 2.31, 'moth': 3.35, 'nacra': 5.25, 'f50': 15.0, 'ac75': 22.86, 'imoca': 18.3}
 
 if __name__ == "__main__":
     k = sys.argv[sys.argv.index('--') + 1]
