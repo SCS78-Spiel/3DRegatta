@@ -3086,7 +3086,9 @@ const MODELS = { "470": {"static": {"pos": "UdVbv3mk1D6Ouag+Qb9bv5xz0z7tzNI++LBb
       if (!S.boomless && !(MG && MG.full)) { const boom = tube(S.mastR * 0.9, S.mastR * 0.7, M.foot * 1.04, S.mastColor, 0.3, 0.5); boom.rotation.x = Math.PI / 2; boom.position.z = M.foot * 0.52; this.boomPivot.add(boom); }
       this.chordAt = (v) => M.foot + (M.head - M.foot) * Math.pow(v, 0.95) + M.roach * M.foot * Math.sin(Math.PI * v) * 0.55;
       this.mainGeo = sailGrid(12, 18);
-      const mainTex = MG && MG.full ? modelSailTex(MG.M.mainTex, b.sailNo, '#1d2b3a', 0.5, 1.0) : sailTexture(M.tex, b.sailNo, b.numColor || '#14213d', HEX(b.color), this.chordAt, M.luff);
+      const mainTex = MG && MG.full ? modelSailTex(MG.M.mainTex, b.sailNo, '#1d2b3a', 0.5, -1.0) : sailTexture(M.tex, b.sailNo, b.numColor || '#14213d', HEX(b.color), this.chordAt, M.luff);
+      // Im 49er-Modell liegt das Vorliek rechts in der Textur (u = 1) – Textur spiegeln, damit Vor- und Achterliek stimmen
+      if (MG && MG.full) { mainTex.repeat.x = -1; mainTex.offset.x = 1; }
       const main = new THREE.Mesh(this.mainGeo, MG && MG.full ? modelSailMat(mainTex) : sailMat(mainTex, M.tex)); main.castShadow = true; main.receiveShadow = true; main.frustumCulled = false;
       this.boomPivot.add(main);
       if (M.peakRise) { this.sprit = wire([[0, 0, 0], [0, 1, 0]], 0x6b4a2b, 1); this.boomPivot.add(this.sprit); }
