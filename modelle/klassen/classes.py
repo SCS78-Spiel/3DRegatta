@@ -148,37 +148,59 @@ def imoca():
     return o, [], None
 
 def ilca():
-    # ILCA 7 (Laser): 4,19 m, 1,39 m breit, flacher Rumpf mit rundem Deck, kleiner selbstlenzender Fußraum, ungestagter Mast
-    L = 4.19
-    TS = [0, 0.05, 0.18, 0.4, 0.62, 0.82, 1.0]
-    H = Hull(L, TS, [0.01, 0.15, 0.47, 0.68, 0.685, 0.63, 0.53], [0.42, 0.405, 0.375, 0.345, 0.33, 0.32, 0.31],
-             [0.02, 0.09, 0.15, 0.16, 0.13, 0.09, 0.04], style="round", flare=0.05, rake=0.05)
-    o = [H.build(NT=56, NQ=14)]
-    t = lambda z: (z + L / 2) / L
-    o += H.deck(camber=0.07, NT=52, NX=14, recesses=[(-0.25, 0.25, t(0.25), t(1.62), 0.17)], mat="deck")
-    # Fußraum-Rand, Schwertkasten-Schlitz, Mastfuß, Lenzklappe
-    o.append(box("Schwertschlitz", (0.05, 0.34, 0.02), (0, -0.1, 0.395), "dark", 0.006))
-    o.append(cyl("Mastfuss", 0.045, 0.03, (0, -(-L / 2 + 1.03), 0.42), "metal", verts=16))
-    o.append(box("Lenzklappe", (0.12, 0.05, 0.03), (0, -1.58, 0.17), "dark", 0.005))
-    # Ausreitgurt im Fußraum (zum Heck gespannt) und Klampen/Blöcke
-    o.append(tube("Gurt", [(0, -0.3, 0.19), (0, -0.85, 0.27), (0, -1.55, 0.2)], 0.017, "strap", 6))
-    for sx in (1, -1):
-        o.append(box("Klampe%d" % sx, (0.06, 0.1, 0.03), (sx * 0.2, -0.15, 0.41), "dark", 0.008))
-    # Großschot-Hahnepot über dem Heck
-    o.append(tube("Hahnepot", [(-0.42, -1.99, 0.33), (0, -1.95, 0.46), (0.42, -1.99, 0.33)], 0.007, "strap", 6))
-    o.append(cyl("Schotblock", 0.035, 0.05, (0, -1.95, 0.47), "dark", verts=12))
-    # Schwert (weiß) und Ruder (weiß) mit Alu-Ruderkopf und langer Pinne + Ausleger
-    o.append(foil("Schwert", 0.32, 1.05, 0.04, (0, -0.1, 0.4), "hull", taper=0.9))
-    RP = (0, -(L / 2 + 0.03), 0.36)
-    r = [box("Ruderkopf", (0.06, 0.16, 0.26), (0, -(L / 2 + 0.06), 0.27), "metal", 0.012),
-         foil("Ruderblatt", 0.24, 0.9, 0.035, (0, -(L / 2 + 0.07), 0.2), "hull", taper=0.8),
-         tube("Pinne", [(0, -(L / 2 + 0.04), 0.4), (0, -1.6, 0.42), (0, -1.05, 0.43)], 0.019, "wood", 8),
-         tube("Ausleger", [(0, -1.05, 0.43), (0.05, -0.45, 0.47)], 0.011, "dark", 6)]
+    # ILCA 7 (Laser) mit realen Maßen: LOA 4,23 m, LWL 3,81 m, Breite 1,39 m, Tiefgang 0,787 m,
+    # Schwert-Sehne 341 mm, Ruder-Sehne 203 mm, Mast 6,46 m (Unterteil 2,865 + Oberteil 3,60), Baum 2,74 m
+    L = 4.23
+    t = lambda z: (z + L / 2) / L               # game z -> Station
+    Y = lambda z: -z                              # game z -> Blender y
+    TS = [0, 0.04, 0.1, 0.2, 0.32, 0.46, 0.6, 0.75, 0.9, 1.0]
+    HB = [0.01, 0.1, 0.23, 0.41, 0.56, 0.665, 0.695, 0.68, 0.62, 0.55]      # Deckslinie (halbe Breite)
+    SH = [0.43, 0.415, 0.395, 0.37, 0.35, 0.335, 0.325, 0.315, 0.305, 0.3]   # Deckskante über WL-Bezug
+    KD = [-0.02, 0.05, 0.1, 0.135, 0.15, 0.15, 0.14, 0.115, 0.08, 0.05]      # Kiel unter WL-Bezug (Sprung)
+    H = Hull(L, TS, HB, SH, KD, style="round", flare=0.07, rake=0.13, a=(0.55, 0.32), b=(1.6, 3.2))
+    o = [H.build(NT=72, NQ=18)]
+    # Fußraum: ca. 1,25 m lang, vorn 0,46 / hinten 0,40 breit, 0,17 tief
+    cz0, cz1 = 0.22, 1.68
+    o += H.deck(camber=0.045, NT=64, NX=16, inset=0.975, recesses=[(-0.23, 0.23, t(cz0), t(cz1), 0.17)], mat="deck")
+    # gerundete Rumpf-Deck-Kante (die typische Laser-"Lippe")
+    for sd in (1, -1):
+        pts = [(sd * H.hb(tt) * 0.995, H.y(tt, 1), H.sh(tt) - 0.004) for tt in np.linspace(0.005, 0.995, 60)]
+        o.append(tube("Kante%d" % sd, pts, 0.014, "hull", 8))
+    o.append(tube("Heckkante", [(-H.hb(1) * 0.99, H.y(1, 1), H.sh(1) - 0.004), (H.hb(1) * 0.99, H.y(1, 1), H.sh(1) - 0.004)], 0.014, "hull", 8))
+    # Mast-Köcher 1,03 m hinter dem Bug, Bugauge
+    mz = -L / 2 + 1.03
+    o.append(cyl("Mastkoecher", 0.045, 0.02, (0, Y(mz), H.sh(t(mz)) + 0.045 + 0.01), "dark", verts=18))
+    o.append(tube("Bugauge", [(0, Y(-L / 2 + 0.08), 0.43), (0, Y(-L / 2 + 0.11), 0.47), (0, Y(-L / 2 + 0.14), 0.425)], 0.008, "metal", 6))
+    # Schwertschlitz vor dem Fußraum, Schwert 341 mm Sehne, Tiefgang 0,787 m
+    sz = cz0 - 0.32
+    o.append(box("Schwertschlitz", (0.035, 0.36, 0.012), (0, Y(sz), H.sh(t(sz)) + 0.04), "dark", 0.004))
+    o.append(foil("Schwert", 0.341, 1.02, 0.019 / 0.341, (0, Y(sz), H.sh(t(sz)) + 0.24), "hull", taper=0.92))
+    o.append(box("Griff", (0.03, 0.12, 0.03), (0, Y(sz) - 0.05, H.sh(t(sz)) + 0.26), "dark", 0.008))
+    # Beschläge: Klemmen für Cunningham/Unterliek/Vang neben dem Schlitz, Ratschblock im Fußraum
+    for sd in (1, -1):
+        o.append(box("Klemme%d" % sd, (0.04, 0.085, 0.025), (sd * 0.17, Y(sz + 0.1), H.sh(t(sz)) + 0.055), "dark", 0.006))
+        o.append(box("Fuehrung%d" % sd, (0.03, 0.05, 0.02), (sd * 0.1, Y(sz - 0.3), H.sh(t(sz - 0.3)) + 0.05), "metal", 0.005))
+    o.append(cyl("Ratsche", 0.04, 0.07, (0, Y(cz0 + 0.45), 0.21), "dark", verts=14))
+    o.append(box("Lenzer", (0.14, 0.06, 0.02), (0, Y(cz1 - 0.08), 0.18), "metal", 0.005))
+    # Ausreitgurt: vorn am Fußraum, hinten am Spiegel, Gummizug in der Mitte
+    o.append(tube("Gurt", [(0, Y(cz0 + 0.02), 0.2), (0, Y(cz0 + 0.5), 0.29), (0, Y(cz0 + 1.0), 0.29), (0, Y(cz1 + 0.05), 0.24)], 0.02, "strap", 6))
+    # Großschot-Traveller (Seil zwischen den Spiegelecken) mit Block, Deckel der Inspektionsluke
+    tz = L / 2 - 0.05
+    o.append(tube("Traveller", [(-0.38, Y(tz), 0.31), (-0.1, Y(tz), 0.42), (0.1, Y(tz), 0.42), (0.38, Y(tz), 0.31)], 0.006, "strap", 6))
+    o.append(cyl("Travellerblock", 0.03, 0.045, (0, Y(tz), 0.44), "dark", verts=12))
+    o.append(cyl("Luke", 0.085, 0.012, (0, Y(cz0 - 0.08), 0.375), "dark", verts=20))
+    # Ruder: Alu-Ruderkopf, Blatt 203 mm Sehne / 0,78 m, Pinne ~1,0 m mit Ausleger 0,9 m
+    RP = (0, -(L / 2 + 0.03), 0.34)
+    r = [box("Ruderkopf", (0.07, 0.2, 0.3), (0, -(L / 2 + 0.08), 0.26), "metal", 0.015),
+         foil("Ruderblatt", 0.203, 0.78, 0.02 / 0.203, (0, -(L / 2 + 0.11), 0.16), "hull", taper=0.85),
+         tube("Pinne", [(0, -(L / 2 + 0.05), 0.39), (0, -(L / 2 - 0.4), 0.41), (0, -(L / 2 - 0.98), 0.42)], 0.017, "wood", 8),
+         tube("Ausleger", [(0, -(L / 2 - 0.98), 0.42), (0.04, -(L / 2 - 1.85), 0.47)], 0.0095, "dark", 6),
+         cyl("Auslgriff", 0.016, 0.1, (0.045, -(L / 2 - 1.86), 0.47), "dark", (math.pi / 2, 0, 0), verts=8)]
     for x in r: x["rudder"] = True
     return o, r, RP
 
 BUILD = {'ilca7': ilca, 'opti': opti, 'moth': moth, 'nacra': nacra, 'f50': f50, 'ac75': ac75, 'imoca': imoca}
-LEN = {'ilca7': 4.19, 'opti': 2.31, 'moth': 3.35, 'nacra': 5.25, 'f50': 15.0, 'ac75': 22.86, 'imoca': 18.3}
+LEN = {'ilca7': 4.23, 'opti': 2.31, 'moth': 3.35, 'nacra': 5.25, 'f50': 15.0, 'ac75': 22.86, 'imoca': 18.3}
 
 if __name__ == "__main__":
     k = sys.argv[sys.argv.index('--') + 1]
